@@ -55,6 +55,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -472,13 +473,20 @@ def ants_version():
     return r.stdout.split('Version:')[1].split()[0] if 'Version:' in r.stdout else None
 
 
+def ants_release(v):
+    """The release of an ANTs version string: '2.6.5' of '2.6.5' (Linux binaries) or '2.6.5-gfdce4d2' (macOS binaries,
+    with the build); None stays None."""
+    m = re.match(r'\d+(\.\d+)*', v or '')
+    return m.group(0) if m else v
+
+
 ANTS_FIX = 'run Script/setup_neonorm.sh again with the same folder (it installs ANTs {v} next to the old one and writes neonorm_env.sh with its ANTSPATH), or set ANTSPATH in neonorm_env.sh to the bin folder of an ANTs {v}; then restart the kernel / source neonorm_env.sh again'
 
 
 def check_ants_version():
     """Raises if the ANTs of ANTSPATH is not ANTS_VERSION (steps 1c-3 all with one version)."""
     v = ants_version()
-    if v != ANTS_VERSION:
+    if ants_release(v) != ANTS_VERSION:
         raise RuntimeError(f'ANTs {v} found ({ants_registration_syn()}), neonorm needs ANTs {ANTS_VERSION}: '
                            + ANTS_FIX.format(v=ANTS_VERSION))
     return v
@@ -632,7 +640,7 @@ def check_environment(need_infant=True, need_ants=True, verbose=False):
         for tool in ('antsRegistration', 'PrintHeader', 'N4BiasFieldCorrection', 'ImageMath'):
             if not (Path(ants_registration_syn()).parent / tool).exists():
                 problems.append(f'{tool} not found next to antsRegistrationSyN.sh: use a complete ANTs installation')
-        if (Path(ants_registration_syn()).parent / 'antsRegistration').exists() and ants_version() != ANTS_VERSION:
+        if (Path(ants_registration_syn()).parent / 'antsRegistration').exists() and ants_release(ants_version()) != ANTS_VERSION:
             problems.append(f'ANTs {ants_version()} found ({ants_registration_syn()}), neonorm needs ANTs {ANTS_VERSION}: '
                             + ANTS_FIX.format(v=ANTS_VERSION))
     for m in ['synthstrip'] + (['synthstrip_infant'] if need_infant else []):
