@@ -42,6 +42,8 @@
 # Brains dataset, CC-BY-4.0: images, a manual brain mask, table, README with source and citation), not the files the tutorials make
 # (example/out/ and anything else)
 !/docs/tutorials/*.ipynb
+# the pipeline figure of the README (Figure 3 of the paper, notebook 7)
+!/docs/figures/neonorm_pipeline.png
 !/docs/tutorials/example/README.md
 !/docs/tutorials/example/participants.tsv
 !/docs/tutorials/example/sub-ex0[12]_T[12]w.nii.gz

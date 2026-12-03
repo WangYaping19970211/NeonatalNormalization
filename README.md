@@ -17,6 +17,10 @@ Registering an infant brain directly to an adult template often fails: the infan
 
 ## What the pipeline does
 
+![The neonorm pipeline: skull stripping, bias correction, and normalization to MNI by age (the average-subject warp through the monthly BCP templates below 6 months, direct registration from 6 months on), giving the log Jacobian at MNI](docs/figures/neonorm_pipeline.png)
+
+*neonorm runs everything up to the log Jacobian at MNI; the voxelwise normative model (top right) is the next step and is not part of this repository.*
+
 `Script/neonorm.py` works on one scan at a time:
 
 1. **Preprocessing** (`neonorm.preprocess`): a brain mask with SynthStrip (below 12 months together with the infant model) or your own mask; skull stripping; bias correction (N4) inside the brain mask with the settings of antsBrainExtraction (intensities truncated to the 0.01-0.999 quantiles, `N4BiasFieldCorrection -x <brain mask> -s 4 -c [50x50x50x50,1e-7] -b [200]`).
