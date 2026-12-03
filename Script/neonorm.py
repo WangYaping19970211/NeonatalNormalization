@@ -170,7 +170,7 @@ def _check_steps(age_months, start_tpl, end_tpl, xfm_root, prefix):
     if way == 'avgsubj' and missing:
         raise FileNotFoundError(f'{prefix}: {age_months:.2f} months goes by the avgsubj warp, but {root} lacks '
                                 f'{", ".join(missing)} (.json and _Warp.nii.gz): get the template steps with '
-                                'setup_neonorm.sh (its second argument), or set xfm_root')
+                                'setup_neonorm.sh (it downloads them), or set xfm_root')
 
 
 LOCAL_QUEUE = Path(os.environ.get('NEONORM_LOCAL_QUEUE') or Path.home() / '.neonorm_queue')  # jobs without Slurm
@@ -1361,15 +1361,18 @@ def avgsubj_field_without(a, b, child, out, xfm_dir):
     """The avgsubj field of edge a -> b (<xfm_dir>/<a>_avgsubj_to-<b>.json) without the scans of `child` (way
     avgsubjl1o of scan_to_mni): the saved average if child is None or has no scan in the edge, else (sum - their fields) / (n - their number), the fields made again (avgsubj_scan_transforms),
     written to `out` (float32). Returns {'edge', 'field', 'n_visits' (in the field), 'left_out' (scans of the
-    child)}."""
-    e = json.loads((Path(xfm_dir) / f'{a}_avgsubj_to-{b}.json').read_text())
+    child)}. The average and the sum are the files next to the json (<a>_avgsubj_to-<b>_Warp.nii.gz, _sum.nii.gz),
+    not the paths in it, so the template steps can be in any folder (e.g. the release of setup_neonorm.sh)."""
+    root = Path(xfm_dir)
+    e = json.loads((root / f'{a}_avgsubj_to-{b}.json').read_text())
     own = [v for v in e['visits'] if v.get('child') == child] if child is not None else []  # None: the average
-    res = {'edge': f'{a} -> {b}', 'field': e['average'], 'n_visits': e['n_visits'], 'left_out': len(own)}
+    res = {'edge': f'{a} -> {b}', 'field': str(root / f'{a}_avgsubj_to-{b}_Warp.nii.gz'), 'n_visits': e['n_visits'],
+           'left_out': len(own)}
     if not own:
         return res
     if len(own) == e['n_visits']:
         raise ValueError(f'{a} -> {b}: all scans are of child {child}')
-    img = nib.load(e['sum'])
+    img = nib.load(root / f'{a}_avgsubj_to-{b}_sum.nii.gz')
     total = np.asarray(img.dataobj, dtype=np.float64)
     with tempfile.TemporaryDirectory() as tmp:
         for v in own:

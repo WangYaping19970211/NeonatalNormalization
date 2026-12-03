@@ -48,7 +48,7 @@ source /path/to/toolbox/neonorm/neonorm_env.sh
 `setup_neonorm.sh` installs the conda environment `neonorm` (`environment.yml`), ANTs 2.6.5 and the SynthStrip models, checks the templates and writes `neonorm_env.sh` (`source` it in your shell; the tutorials and the jobs do this for you). Running it again skips what is already installed.
 
 - Without FreeSurfer (e.g. on a Mac), it installs `mri_synthstrip` on its own.
-- The second argument is where to copy the template steps of the avgsubj warp from (`templates/tpl_xfm_build/`, not in git). They are needed only for scans below 6 months; without them, step 1 and step 2 from 6 months on work.
+- The template steps of the avgsubj warp (needed for scans below 6 months; not in git) are downloaded from the [GitHub release](https://github.com/WangYaping19970211/NeonatalNormalization/releases/tag/template-steps-v1) (about 1 GB). The optional second argument copies them from a computer that has them instead (a path or `user@server:/path`).
 - On an older Linux, choose another ANTs build with `ANTS_PLATFORM` (e.g. `centos7-X64-gcc`).
 - To check the setup: `python Script/neonorm.py --check`.
 

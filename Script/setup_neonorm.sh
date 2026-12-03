@@ -3,8 +3,9 @@
 # data (README.md):
 #   bash Script/setup_neonorm.sh <software folder> [<templates source>]
 # <software folder>: where ANTs, the SynthStrip models and neonorm_env.sh go (e.g. /project/<id>/toolbox/neonorm).
-# <templates source>: the templates/ folder of a computer that has them (a path or host:path, rsync); it is copied to
-#   <repository>/templates. Without it the templates must already be there.
+# <templates source> (optional): the templates/ folder of a computer that has them (a path or host:path, rsync), copied
+#   to <repository>/templates (all template steps, 20 GB). Without it, the template steps the pipeline needs (the
+#   avgsubj warp BCP00M -> ... -> BCP06M -> MNI, about 1 GB) are downloaded from the GitHub release (STEPS_URL).
 # Steps, each skipped if already done:
 #   1. conda environment `neonorm` (environment.yml)
 #   2. ANTs release binaries (ANTS_VERSION, ANTS_PLATFORM)
@@ -12,9 +13,9 @@
 #      (FREESURFER_HOME not set, e.g. on a Mac) the mri_synthstrip script of FreeSurfer 8.0.0 in a conda environment
 #      of its own (`neonorm-synthstrip`: PyTorch and surfa as in FreeSurfer 8.0.0) and the default model from the
 #      SynthStrip website
-#   4. templates, checked against Script/data/templates_md5.txt (BCP and MNI templates, their cerebellums, the
-#      tpl2tpl and avgsubj edges); without the edges (tpl_xfm_build/, 20 GB, not in git) step 1, and step 2 from
-#      6 months on
+#   4. templates: the template steps of the pipeline (tpl_xfm_build/avgsubj, not in git) from <templates source>, or
+#      downloaded; checked against Script/data/templates_md5.txt (BCP and MNI templates, their cerebellums, the
+#      template steps that are there)
 #   5. <software folder>/neonorm_env.sh: the settings of this server; `source` it in the shell, in ~/.bashrc and in
 #      every job script (the `setup` of the neonorm.submit_* functions)
 #   6. neonorm --check and the versions against the validated ones
@@ -100,15 +101,34 @@ EOF
 
 echo "== 4. templates"
 if [ -n "$TEMPLATES_SRC" ]; then
-    rsync -a --info=progress2 "$TEMPLATES_SRC/" "$REPO/templates/"
+    rsync -a --progress "$TEMPLATES_SRC/" "$REPO/templates/"  # options also of the rsync of macOS (openrsync)
 fi
-if [ -d "$REPO/templates/tpl_xfm_build" ]; then
-    (cd "$REPO/templates" && md5_check < "$REPO/Script/data/templates_md5.txt") && echo 'all template files as validated'
-else  # the templates of git only: step 1, and step 2 from 6 months on
-    (cd "$REPO/templates" && grep -v '  tpl_xfm_build/' "$REPO/Script/data/templates_md5.txt" | md5_check) &&
-        echo 'the BCP and MNI templates as validated; no tpl_xfm_build/ (tpl2tpl and avgsubj edges): step 1, and step 2' \
-             'from 6 months on; for step 2 below 6 months run this again with <templates source>'
+# the template steps of the pipeline below 6 months (avgsubj BCP00M -> ... -> BCP06M -> MNI): if one is missing, the
+# release asset (the warps as on the project server; the jsons without the list of the BCP scans)
+STEPS_URL=${STEPS_URL:-https://github.com/WangYaping19970211/NeonatalNormalization/releases/download/template-steps-v1/neonorm_template_steps_avgsubj_v1.tar}
+STEPS_SHA256=e4b7ee17276373d897013d8d8f524f8a95504731ed5ef6ad45d5d578049def31
+STEPS=$REPO/templates/tpl_xfm_build/avgsubj
+missing=0
+for e in BCP00M_avgsubj_to-BCP01M BCP01M_avgsubj_to-BCP02M BCP02M_avgsubj_to-BCP03M BCP03M_avgsubj_to-BCP04M \
+         BCP04M_avgsubj_to-BCP05M BCP05M_avgsubj_to-BCP06M BCP06M_avgsubj_to-MNI152NLin2009cSym; do
+    if [ ! -f "$STEPS/$e.json" ] || [ ! -f "$STEPS/${e}_Warp.nii.gz" ]; then missing=1; fi
+done
+if [ "$missing" = 1 ]; then
+    echo "the template steps of the avgsubj warp (about 1 GB): $STEPS_URL"
+    tar_file=$REPO/templates/$(basename "$STEPS_URL")
+    curl -fL --retry 3 -o "$tar_file" "$STEPS_URL"
+    if command -v sha256sum > /dev/null; then sha=$(sha256sum "$tar_file" | cut -d' ' -f1)
+    else sha=$(shasum -a 256 "$tar_file" | cut -d' ' -f1); fi
+    [ "$sha" = "$STEPS_SHA256" ] || { echo "$tar_file: sha256 $sha, expected $STEPS_SHA256"; exit 1; }
+    mkdir -p "$REPO/templates/tpl_xfm_build"
+    tar -xf "$tar_file" -C "$REPO/templates/tpl_xfm_build"
+    rm "$tar_file"
 fi
+(cd "$REPO/templates" && grep -v '  tpl_xfm_build/' "$REPO/Script/data/templates_md5.txt" | md5_check) &&
+    echo 'the BCP and MNI templates as validated'
+(cd "$REPO/templates" && grep '  tpl_xfm_build/' "$REPO/Script/data/templates_md5.txt" |
+    while read -r sum file; do if [ -f "$file" ]; then echo "$sum  $file"; fi; done | md5_check) &&
+    echo "the template steps here as validated ($(find "$REPO/templates/tpl_xfm_build" -name '*_Warp.nii.gz' | wc -l | tr -d ' ') warps)"
 
 echo "== 5. $SOFT/neonorm_env.sh"
 cat > "$SOFT/neonorm_env.sh" <<EOF
