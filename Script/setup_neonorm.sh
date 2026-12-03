@@ -13,7 +13,8 @@
 #      of its own (`neonorm-synthstrip`: PyTorch and surfa as in FreeSurfer 8.0.0) and the default model from the
 #      SynthStrip website
 #   4. templates, checked against Script/data/templates_md5.txt (BCP and MNI templates, their cerebellums, the
-#      tpl2tpl and avgsubj edges); without the edges (tpl_xfm_build/, 16 GB, not in git) steps 1-2 only
+#      tpl2tpl and avgsubj edges); without the edges (tpl_xfm_build/, 20 GB, not in git) step 1, and step 2 from
+#      6 months on
 #   5. <software folder>/neonorm_env.sh: the settings of this server; `source` it in the shell, in ~/.bashrc and in
 #      every job script (the `setup` of the neonorm.submit_* functions)
 #   6. neonorm --check and the versions against the validated ones
@@ -25,10 +26,10 @@ export PYTHONNOUSERSITE=1  # pip installs every package into the environment, no
 SOFT=${1:?usage: bash Script/setup_neonorm.sh <software folder> [<templates source>]}
 TEMPLATES_SRC=${2:-}
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-ANTS_VERSION=${ANTS_VERSION:-2.6.2}
+ANTS_VERSION=${ANTS_VERSION:-2.6.5}  # neonorm.ANTS_VERSION: neonorm stops with another version
 case "$(uname -s)-$(uname -m)" in  # release file ants-<version>-<platform>.zip (e.g. ubuntu-22.04-X64-gcc)
     Darwin-arm64) ANTS_PLATFORM=${ANTS_PLATFORM:-macos-14-ARM64-clang} ;;
-    Darwin-*) ANTS_PLATFORM=${ANTS_PLATFORM:-macos-13-X64-clang} ;;
+    Darwin-*) ANTS_PLATFORM=${ANTS_PLATFORM:-macos-15-intel-X64-clang} ;;
     *) ANTS_PLATFORM=${ANTS_PLATFORM:-almalinux8-X64-gcc} ;;
 esac
 : "${FSLDIR:?set FSLDIR (FSL 6.0.6.2) first}"
@@ -103,10 +104,10 @@ if [ -n "$TEMPLATES_SRC" ]; then
 fi
 if [ -d "$REPO/templates/tpl_xfm_build" ]; then
     (cd "$REPO/templates" && md5_check < "$REPO/Script/data/templates_md5.txt") && echo 'all template files as validated'
-else  # the templates of git only: steps 1-2
+else  # the templates of git only: step 1, and step 2 from 6 months on
     (cd "$REPO/templates" && grep -v '  tpl_xfm_build/' "$REPO/Script/data/templates_md5.txt" | md5_check) &&
-        echo 'the BCP and MNI templates as validated; no tpl_xfm_build/ (tpl2tpl and avgsubj edges): steps 1-2 only,' \
-             'for step 3 run this again with <templates source>'
+        echo 'the BCP and MNI templates as validated; no tpl_xfm_build/ (tpl2tpl and avgsubj edges): step 1, and step 2' \
+             'from 6 months on; for step 2 below 6 months run this again with <templates source>'
 fi
 
 echo "== 5. $SOFT/neonorm_env.sh"
@@ -136,7 +137,7 @@ import sys
 sys.path.insert(0, sys.argv[1])
 import neonorm
 VALIDATED = {'python': '3.12.2', 'antspyx': '0.6.1', 'SUITPy': '2.0.1', 'nibabel': '5.3.2', 'numpy': '2.4.6',
-             'pandas': '2.3.3', 'scipy': '1.15.3', 'fsl_version': '6.0.6.2', 'ants_version': '2.6.2',
+             'pandas': '2.3.3', 'scipy': '1.15.3', 'fsl_version': '6.0.6.2', 'ants_version': '2.6.5',
              'freesurfer_version': 'freesurfer-linux-centos8_x86_64-8.0.0-20250203',
              'synthstrip_model_md5': '27f86a16f396ac6db3023c2f70b97ae1',
              'synthstrip_infant_model_md5': '37a6e0fa34adec4ab4ffba22de551595'}

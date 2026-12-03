@@ -10,13 +10,14 @@
 # QC of the SickKids templates, kept as it is on GitHub for now
 !/QC_sickkids/**
 
-# Script: only neonorm.py, setup_neonorm.sh and notebook_clean_filter.py (the git filter of the tutorials; not the
+# Script: only neonorm.py, neonorm_eval.py (QC), setup_neonorm.sh and notebook_clean_filter.py (the git filter of the tutorials; not the
 # tests and helper scripts of the project), plus what they read
 # from the repository: Script/data/templates_md5.txt (setup_neonorm.sh checks the templates), Script/data/
-# direct_qc_reference.tsv (neonorm.direct_qc_flags), Script/data/direct_qc_reference_values.tsv
-# (neonorm.plot_direct_qc_by_age) and the infant SynthStrip model (not part of FreeSurfer)
+# direct_qc_reference.tsv (neonorm_eval.direct_qc_flags), Script/data/direct_qc_reference_values.tsv
+# (neonorm_eval.plot_direct_qc_by_age), Script/data/mni_qc_reference*.tsv (neonorm_eval.mni_qc_flags, the QC tutorial) and the infant SynthStrip model (not part of FreeSurfer)
 /Script/*
 !/Script/neonorm.py
+!/Script/neonorm_eval.py
 !/Script/setup_neonorm.sh
 !/Script/notebook_clean_filter.py
 !/Script/data/
@@ -24,6 +25,8 @@
 !/Script/data/templates_md5.txt
 !/Script/data/direct_qc_reference.tsv
 !/Script/data/direct_qc_reference_values.tsv
+!/Script/data/mni_qc_reference.tsv
+!/Script/data/mni_qc_reference_values.tsv
 !/Script/skullstrip/
 /Script/skullstrip/*
 !/Script/skullstrip/synthstrip/
@@ -60,6 +63,7 @@
 !/templates/tpl-MNI152NLin2009cSym/tpl-MNI152NLin2009cSym_res-1_desc-brain_T1w.nii.gz
 !/templates/tpl-MNI152NLin2009cSym/tpl-MNI152NLin2009cSym_res-1_desc-brain_mask.nii.gz
 !/templates/tpl-MNI152NLin2009cSym/tpl-MNI152NLin2009cSym_res-1_cerebellum_mask.nii.gz
+!/templates/tpl-MNI152NLin2009cSym/tpl-MNI152NLin2009cSym_res-1_T1w.nii.gz
 !/templates/tpl-MNI152NLin2009cSym/LICENSE
 /templates/tpl_xfm_build/
 

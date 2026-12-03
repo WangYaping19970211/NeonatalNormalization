@@ -1,0 +1,19 @@
+way	age_min_months	age_max_months	metric	n	median	slope_per_month	age_ref_months	age_fit_min_months	age_fit_max_months	scale	source
+avgsubj	0.0	3.0	t1_corr	40	0.481125	0.06967	1.89	0.03	2.96	0.028152	notebook 6, avgsubjl1o chain06 (settings of 2026-11-27)
+avgsubj	0.0	3.0	brain_log10_hd95	40	0.67391	-0.012191	1.89	0.03	2.96	0.028814	notebook 6, avgsubjl1o chain06 (settings of 2026-11-27)
+avgsubj	0.0	3.0	cerebellum_log10_hd95	40	0.747425	-0.052924	1.89	0.03	2.96	0.042183	notebook 6, avgsubjl1o chain06 (settings of 2026-11-27)
+avgsubj	3.0	6.0	t1_corr	89	0.58572	0.022672	4.67	3.0	5.98	0.017825	notebook 6, avgsubjl1o chain06 (settings of 2026-11-27)
+avgsubj	3.0	6.0	brain_log10_hd95	89	0.66111	0.0	4.67	3.0	5.98	0.032221	notebook 6, avgsubjl1o chain06 (settings of 2026-11-27)
+avgsubj	3.0	6.0	cerebellum_log10_hd95	89	0.707487	0.0	4.67	3.0	5.98	0.035156	notebook 6, avgsubjl1o chain06 (settings of 2026-11-27)
+direct	6.0	12.0	t1_corr	200	0.666495	0.006108	9.185	6.0	11.99	0.028256	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	6.0	12.0	brain_log10_hd95	200	0.664129	0.005118	9.185	6.0	11.99	0.04901	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	6.0	12.0	cerebellum_log10_hd95	199	0.707487	0.0	9.2	6.0	11.99	0.053782	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	12.0	24.0	t1_corr	260	0.706834	0.00438	15.915	12.0	23.98	0.027504	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	12.0	24.0	brain_log10_hd95	260	0.637755	0.010905	15.915	12.0	23.98	0.085721	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	12.0	24.0	cerebellum_log10_hd95	260	0.674577	-0.001712	15.915	12.0	23.98	0.041086	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	24.0	96.0	t1_corr	162	0.73842	-3.6e-05	34.0	24.0	81.0	0.030764	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	24.0	96.0	brain_log10_hd95	162	0.739348	0.000991	34.0	24.0	81.0	0.076628	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	24.0	96.0	cerebellum_log10_hd95	162	0.650515	0.0	34.0	24.0	81.0	0.03392	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	96.0	inf	t1_corr	60	0.751115	0.000355	154.5	97.0	214.0	0.016242	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	96.0	inf	brain_log10_hd95	60	0.846322	5.1e-05	154.5	97.0	214.0	0.037088	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
+direct	96.0	inf	cerebellum_log10_hd95	60	0.627636	0.0	154.5	97.0	214.0	0.018402	rerun of 2026-11-27 settings, after visual QC (notebook 5), direct_normalize_qc.json
