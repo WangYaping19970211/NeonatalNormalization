@@ -1939,15 +1939,18 @@ MNI_QC_PLOT = {  # the checks of mni_qc_flags, in this order -> panel title (wha
 }
 
 
-def plot_mni_qc_by_age(rows, values=MNI_QC_VALUES):
+def plot_mni_qc_by_age(rows, values=MNI_QC_VALUES, max_labels=None):
     """The values at MNI of new scans by age, among those of the project, as plot_direct_qc_by_age: faint grey dots
     the scans of the project (values, MNI_QC_VALUES: below 6 months avgsubj, from 6 months direct), the new ones
     flagged (mni_qc_flags) in red (with their prefix; in the panel of the check that flagged it also the reason), the
     others in blue; a dotted line where the way changes (6 months: avgsubj | direct). x: age groups (BCP template
     months, then 8-18Y), each scan at its real age. One panel per row for each check of the flags (MNI_QC_PLOT: brain
     HD95, cerebellum HD95, T1 r; Dice and folding not shown, they are in <prefix>_pipeline_qc.json). rows: the output of
-    mni_qc_flags (prefix, age_months, the metrics, flagged, flags, z_<check>). Returns the figure."""
+    mni_qc_flags (prefix, age_months, the metrics, flagged, flags, z_<check>). max_labels: the flagged scans get their
+    labels only if there are at most this many (None: always; many labels at one age cannot be read). Returns the
+    figure."""
     import matplotlib.pyplot as plt
+    show_labels = max_labels is None or int(rows['flagged'].sum()) <= max_labels
     d = pd.concat([pd.read_csv(values, sep='\t').assign(new=False), rows.assign(new=True)], ignore_index=True)
     groups, x = _qc_age_x(list(d['age_months']) + [neonorm.AVGSUBJ_BELOW_MONTHS])
     d['x'], switch = x[:-1], x[-1]
@@ -1970,7 +1973,7 @@ def plot_mni_qc_by_age(rows, values=MNI_QC_VALUES):
                 n = v[v['new'] & (v['flagged'] == flagged)]
                 ax.scatter(n['x'], n[k], s=14, color=WAY_COLORS[way], alpha=alpha, edgecolors='white', linewidths=0.3,
                            zorder=3 + flagged, label=text)
-                for r in n.itertuples() if flagged else []:  # the flagged ones: prefix, here the reason too
+                for r in n.itertuples() if flagged and show_labels else []:  # the flagged ones: prefix, here the reason too
                     ax.annotate(r.prefix + _flag_reason(r.flags, k, getattr(r, f'z_{k}', np.nan)), (r.x, getattr(r, k)),
                                 xytext=(3, 2), textcoords='offset points', fontsize=5, color=WAY_COLORS[way], zorder=5)
             ax.axvline(switch, color='k', ls=':', lw=0.6, zorder=0)
@@ -1990,6 +1993,120 @@ def plot_mni_qc_by_age(rows, values=MNI_QC_VALUES):
                    markerscale=1.5)
         fig.tight_layout(rect=(0, 0.03, 1, 1), h_pad=0.8)
     return fig
+
+
+SCAN_QC_COLORS = {'MNI brain': 'red', 'MNI cerebellum': 'lime', 'brain mask of the scan': 'yellow',
+                  'cerebellum of the scan': 'dodgerblue'}
+SCAN_QC_REASONS = {'T1 r': 'T1r', 'brain HD95': 'brainHD95', 'cerebellum HD95': 'cerebellumHD95',
+                   'cerebellum of the scan': 'cerebellum_check'}  # the reasons of mni_qc_flags, short (folder names)
+
+
+def scan_qc_reasons(flags):
+    """The checks that flagged a scan (flags of mni_qc_flags), short (SCAN_QC_REASONS) and joined with '+'; '' if none."""
+    items = [f for f in str(flags or '').split(' | ') if f]
+    found = [short for text, short in SCAN_QC_REASONS.items() if any(f.startswith(text) for f in items)]
+    return '+'.join(found) or ('other' if items else '')
+
+
+def scan_qc_figure(out_dir, prefix, flags='', info='', png=None, mni_dir=None):
+    """The QC figure of one scan after pipeline_qc, from the source image to MNI: 3 x 4 panels, columns the source T1
+    (inputs of <prefix>_preprocess.json), the T1 brain after N4 (step 1; the cerebellum of the scan in blue), the MNI
+    T1 (brain outline red, cerebellum shaded green, as Figure 1 b, c) and the T1 at MNI (the MNI outlines, the brain
+    mask of step 1 in yellow and the cerebellum of the scan in blue, both moved to MNI); rows sagittal through the centre of the brain, coronal and
+    axial through the centre of the cerebellum. Text: 1. prefix (info: more, e.g. the dataset), age and the way to MNI;
+    2. the flags (mni_qc_flags, red); 3. the QC values. The brain mask of step 1 keeps the CSF around the brain, the MNI
+    mask does not: a rim of CSF between yellow and red is expected. png: saved there and closed (returns png); else
+    returns the figure."""
+    import textwrap
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    out_dir, views = Path(out_dir), ['sagittal', 'coronal', 'axial']
+    q = json.loads((out_dir / f'{prefix}_pipeline_qc.json').read_text())
+    source_t1 = json.loads((out_dir / f'{prefix}_preprocess.json').read_text())['inputs']['t1']
+    at_mni = lambda suffix: q['qc_figure'].replace('_qc.png', suffix)
+    mni = mni_template(mni_dir)
+
+    def load(f):  # data in RAS (float32), voxel sizes, affine
+        im = nib.as_closest_canonical(nib.load(f))
+        return im.get_fdata(dtype=np.float32).squeeze(), np.array(im.header.get_zooms()[:3]), im.affine
+
+    def center(f):  # centre of mass of a mask (> 0), mm; None if missing or empty
+        if not f or not Path(f).exists():
+            return None
+        a, _, aff = load(f)
+        ijk = np.argwhere(a > 0)
+        return (aff @ np.r_[ijk.mean(0), 1])[:3] if len(ijk) else None
+
+    def show(ax, img, contours, view, point):  # one slice through the point (mm), with the contours [(mask, colour)]
+        # (the MNI cerebellum shaded below the outlines, as Figure 1 b, c and registration_qc_figure)
+        a, z, aff = img
+        ijk = np.clip(np.round(np.linalg.inv(aff) @ np.r_[point, 1])[:3].astype(int), 0, np.array(a.shape) - 1)
+        axis = views.index(view)
+        cut = lambda v: np.rot90(np.take(v, ijk[axis], axis=axis))  # superior / anterior up
+        rest = [d for d in range(3) if d != axis]
+        v = a[a > 0]
+        lo, hi = np.percentile(v, [1, 99.5]) if v.size else (0, 1)
+        ax.imshow(cut(a), cmap='gray', vmin=lo, vmax=hi, aspect=z[rest[1]] / z[rest[0]], interpolation='none')
+        for (m, _, _), color in contours:
+            s = cut(m) > 0
+            if s.any() and color == c['MNI cerebellum']:
+                ax.contourf(s.astype(float), levels=[0.5, 1.5], colors=color, alpha=QC_CEREB_ALPHA)
+        for (m, _, _), color in contours:
+            s = cut(m) > 0
+            if s.any():
+                ax.contour(s, levels=[0.5], colors=color,
+                           linewidths=0.5 if color == c['MNI cerebellum'] else 0.8)
+        ax.set_xticks([])
+        ax.set_yticks([])
+
+    c = SCAN_QC_COLORS
+    native_cereb = brain_cerebellum_files(out_dir, prefix)['dseg']
+    brain_c, cereb_c = center(out_dir / f'{prefix}_T1w_brain_mask.nii.gz'), center(native_cereb)
+    native_pt = np.r_[brain_c[0], (cereb_c if cereb_c is not None else brain_c)[1:]]
+    mni_pt = np.r_[center(mni['mask'])[0], (center(mni['cerebellum']) if mni['cerebellum'] else center(mni['mask']))[1:]]
+    mni_outlines = [(load(mni['mask']), c['MNI brain'])] + (
+        [(load(mni['cerebellum']), c['MNI cerebellum'])] if mni['cerebellum'] else [])
+    scan_at_mni = [(load(f), color) for f, color in ((at_mni('_brain_mask.nii.gz'), c['brain mask of the scan']),
+                                                      (q['cerebellum'].get('dseg'), c['cerebellum of the scan']))
+                   if f and Path(f).exists()]
+    columns = [('T1 (source image)', load(source_t1), [], native_pt),
+               ('T1 brain after N4 (step 1)', load(out_dir / f'{prefix}_T1w_brain_n4.nii.gz'),
+                [(load(native_cereb), c['cerebellum of the scan'])] if native_cereb.exists() else [], native_pt),
+               ('MNI T1', load(mni['t1']), mni_outlines, mni_pt),
+               ('T1 at MNI (warped)', load(at_mni('_T1w.nii.gz')), mni_outlines + scan_at_mni, mni_pt)]
+
+    m, path = q['metrics'], list(q.get('path') or [])
+    way = f"{q['way']}: " + ' -> '.join(['scan'] + path + ['MNI'])
+    lines = [f"{prefix}{f' ({info})' if info else ''}  |  age {q['age_months']:.2f} months  |  {way}"]
+    items = [f for f in str(flags or '').split(' | ') if f]
+    lines += textwrap.wrap('Flags: ' + '; '.join(items), 190) if items else ['Not flagged']
+    lines += [f"T1 r {m['t1_corr']:.3f}  |  brain Dice {m['brain_dice']:.3f}, HD95 {m['brain_hd95']:.1f} mm  |  "
+              f"cerebellum Dice {m['cerebellum_dice']:.3f}, HD95 {m['cerebellum_hd95']:.1f} mm  |  "
+              f"logJD mean {m['logjd_mean']:.2f}, min {m['logjd_min']:.2f}, folded {m['logjd_fold_pct']:.2f}%  |  "
+              f"cerebellum of the scan to check: {'yes' if q['cerebellum'].get('needs_visual_check') else 'no'}"]
+
+    height = 10.5 + 0.2 * len(lines)  # inches: the panels, and 0.2 in for each line of text
+    fig, axes = plt.subplots(3, 4, figsize=(14, height), dpi=100)
+    for j, (title, img, cont, pt) in enumerate(columns):
+        for v, view in enumerate(views):
+            show(axes[v, j], img, cont, view, pt)
+        axes[0, j].set_title(title, fontsize=10)
+    for v, view in enumerate(views):
+        axes[v, 0].set_ylabel(view, fontsize=10)
+    for k, line in enumerate(lines):
+        fig.text(0.01, 1 - (0.1 + 0.2 * k) / height, line, fontsize=9, va='top', weight='bold' if k == 0 else 'normal',
+                 color='firebrick' if 0 < k < len(lines) - 1 and items else 'black')
+    fig.legend([plt.Rectangle((0, 0), 1, 1, fc=x, alpha=QC_CEREB_ALPHA, ec=x) if k == 'MNI cerebellum'
+                else Line2D([], [], color=x, lw=1.5) for k, x in c.items()], list(c), loc='lower center', ncol=len(c),
+               frameon=False, fontsize=9)
+    fig.subplots_adjust(left=0.03, right=0.99, bottom=0.04, top=1 - (0.45 + 0.2 * len(lines)) / height, wspace=0.03,
+                        hspace=0.06)
+    if png is None:
+        return fig
+    Path(png).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(png, dpi=100)
+    plt.close(fig)
+    return Path(png)
 
 
 def main():

@@ -122,20 +122,20 @@ XFM_ROOT = HERE.parent / 'templates' / 'tpl_xfm_build'  # the template steps of 
 
 def pipeline(t1, age_months, out_dir, t2=None, prefix=None, brain_mask=None, redo_from=None, start_tpl=None,
              end_tpl=MNI_NAME, xfm_root=None, keep_inverse=True, use_slurm=True, local_parallel=1, setup=None,
-             n4_region=N4_REGION_DEFAULT):
+             n4_region=N4_REGION_DEFAULT, rotation_init=True):
     """The whole pipeline for one scan as one job: step 1, preprocess, then step 2, normalize_4d, from the T1w (+ T2w)
     as acquired to end_tpl (default MNI). use_slurm True (default): a Slurm job (sbatch); False (no Slurm, e.g. a
     Mac): a job on this computer, in the background (_run_local: one queue, local_parallel jobs at a time). Returns at
     once (the job runs on); for a dataset call it once per scan. The arguments of the steps: those of preprocess (t1,
     age_months, out_dir, t2, prefix, brain_mask, redo_from, n4_region) and of normalize_4d (start_tpl, end_tpl, xfm_root,
-    keep_inverse); the rules of start_tpl are checked here, before the job. setup: the shell line that prepares the
+    keep_inverse, rotation_init); the rules of start_tpl are checked here, before the job. setup: the shell line that prepares the
     software in the job (default: source $NEONORM_ENV_FILE, if set). The job runs `neonorm.py --pipeline` (_pipeline);
     script and log <out_dir>/log/<prefix>_pipeline.sh / .out. Returns {'prefix', 'job_id', 'script', 'log', ...}."""
     _check_steps(age_months, start_tpl, end_tpl, xfm_root, prefix or default_prefix(t1))
     return _submit_one(pipeline_job_script(t1, age_months, out_dir, t2=t2, prefix=prefix, brain_mask=brain_mask,
                                            redo_from=redo_from, start_tpl=start_tpl, end_tpl=end_tpl,
                                            keep_inverse=keep_inverse, setup=_setup(setup), xfm_root=xfm_root,
-                                           n4_region=n4_region),
+                                           n4_region=n4_region, rotation_init=rotation_init),
                        use_slurm, local_parallel)
 
 
@@ -149,7 +149,7 @@ def preprocess(t1, age_months, out_dir, t2=None, prefix=None, brain_mask=None, r
 
 
 def normalize_4d(t1_brain, age_months, out_dir=None, prefix=None, start_tpl=None, end_tpl=MNI_NAME, xfm_root=None,
-                 keep_inverse=True, use_slurm=True, local_parallel=1, setup=None):
+                 keep_inverse=True, use_slurm=True, local_parallel=1, setup=None, rotation_init=True):
     """Step 2 of the pipeline for one scan as one job (_normalize_4d; use_slurm, local_parallel, setup as pipeline);
     the rules of start_tpl are checked here, before the job. Script and log <out_dir>/log/<prefix>_normalize_4d.sh /
     .out. Returns {'prefix', 'job_id', 'script', 'log', ...}."""
@@ -157,7 +157,7 @@ def normalize_4d(t1_brain, age_months, out_dir=None, prefix=None, start_tpl=None
                  prefix or Path(t1_brain).name.replace('_T1w_brain_n4.nii.gz', ''))
     return _submit_one(normalize_4d_job_script(t1_brain, age_months, out_dir, prefix=prefix, start_tpl=start_tpl,
                                                end_tpl=end_tpl, keep_inverse=keep_inverse, setup=_setup(setup),
-                                               xfm_root=xfm_root), use_slurm, local_parallel)
+                                               xfm_root=xfm_root, rotation_init=rotation_init), use_slurm, local_parallel)
 
 
 def _check_steps(age_months, start_tpl, end_tpl, xfm_root, prefix):
@@ -235,7 +235,7 @@ def _run_local(script, log, local_parallel=1):
 
 
 def _pipeline(t1, age_months, out_dir, t2=None, prefix=None, brain_mask=None, redo_from=None, start_tpl=None,
-             end_tpl=MNI_NAME, xfm_root=None, keep_inverse=True, n4_region=N4_REGION_DEFAULT):
+             end_tpl=MNI_NAME, xfm_root=None, keep_inverse=True, n4_region=N4_REGION_DEFAULT, rotation_init=True):
     """The computation of pipeline (in its job; command line --pipeline): from the T1w (+ T2w) as acquired to end_tpl
     (default MNI): step 1, _preprocess,
     then step 2, _normalize_4d, one after the other (each can also run alone). Arguments: those of preprocess (t1,
@@ -247,7 +247,8 @@ def _pipeline(t1, age_months, out_dir, t2=None, prefix=None, brain_mask=None, re
     prepro = _preprocess(t1, age_months, out_dir, t2=t2, prefix=prefix, brain_mask=brain_mask, redo_from=redo_from,
                          n4_region=n4_region)
     norm = _normalize_4d(Path(out_dir) / f'{prefix}_T1w_brain_n4.nii.gz', age_months, out_dir, prefix=prefix,
-                        start_tpl=start_tpl, end_tpl=end_tpl, xfm_root=xfm_root, keep_inverse=keep_inverse)
+                        start_tpl=start_tpl, end_tpl=end_tpl, xfm_root=xfm_root, keep_inverse=keep_inverse,
+                        rotation_init=rotation_init)
     return {'preprocess': prepro, 'normalize_4d': norm}
 
 
@@ -315,7 +316,7 @@ def _preprocess(t1, age_months, out_dir, t2=None, prefix=None, brain_mask=None, 
 
 
 def _normalize_4d(t1_brain, age_months, out_dir=None, prefix=None, start_tpl=None, end_tpl=MNI_NAME, xfm_root=None,
-                 keep_inverse=True):
+                 keep_inverse=True, rotation_init=True):
     """The computation of normalize_4d (in its job; command line --normalize_4d): step 2 of the pipeline, one scan to
     end_tpl (default MNI) by age (paper, Fig. 2f), with direct_normalize and scan_to_mni:
       - below AVGSUBJ_BELOW_MONTHS (6 months): registration to start_tpl (default: the BCP template of the nearest
@@ -330,7 +331,9 @@ def _normalize_4d(t1_brain, age_months, out_dir=None, prefix=None, start_tpl=Non
     <prefix>_direct_to-<template>_1InverseWarp.nii.gz (template -> scan; about 230 MB, needed to build the avgsubj
     template steps from the scans, e.g. BCP, HCP-D); False deletes it after the run (to save space for a new dataset;
     later, if needed: a numerical inverse of the warp, ants.invert_displacement_field, or the registration again).
-    t1_brain, age_months, out_dir, prefix: as direct_normalize; xfm_root: the template steps (default XFM_ROOT).
+    t1_brain, age_months, out_dir, prefix, rotation_init: as direct_normalize (rotation_init False: the centre-of-mass
+    start, no rotation search; for a dataset whose heads lie upright in the field of view and where the search picks
+    wrong rotations, e.g. dHCP: notebook 9, 9.2); xfm_root: the template steps (default XFM_ROOT).
     Prints the scan, its age, the templates and the way. Command line --normalize_4d (--no_inverse); as jobs (Slurm, or this computer: use_slurm=False):
     submit_normalize_4d_array. Returns {'prefix', 'age_months', 'start_tpl', 'end_tpl', 'way', 'path', 'normalize'
     (the json of direct_normalize), 'to_mni' (the json of scan_to_mni; None if end_tpl is not MNI)}."""
@@ -341,7 +344,7 @@ def _normalize_4d(t1_brain, age_months, out_dir=None, prefix=None, start_tpl=Non
     start = f"start {start_tpl} ({'given' if given else 'nearest month'}), " if start_tpl else ''
     steps = ' -> '.join(['scan'] + path + [end_tpl])
     print(f'{prefix}: {age_months:.2f} months, {start}end {end_tpl}; {way}: {steps}', flush=True)
-    norm = direct_normalize(t1_brain, age_months, out_dir, prefix=prefix, templates=templates)
+    norm = direct_normalize(t1_brain, age_months, out_dir, prefix=prefix, templates=templates, rotation_init=rotation_init)
     t2_brain = (norm.get('head2brain') or {}).get('t2_brain')  # with a T2 in step 1: moved to MNI too
     extra = {'t2': (t2_brain, 'T2w.nii.gz', 'Linear', 'float')} if t2_brain and Path(t2_brain).exists() else None
     mni = (scan_to_mni(out_dir / f'{prefix}_direct_normalize.json', way, path, xfm_root=xfm_root or XFM_ROOT, extra=extra)
@@ -1480,21 +1483,23 @@ def scan_to_mni(normalize_json, way, path=(), child=None, xfm_root=None, mni_dir
 
 
 def normalize_4d_job_script(t1_brain, age_months, out_dir=None, prefix=None, start_tpl=None, end_tpl=MNI_NAME, keep_inverse=True,
-                            setup='', xfm_root=None):
+                            setup='', xfm_root=None, rotation_init=True):
     """Write, without submitting, the Slurm job script of normalize_4d of one scan: <out_dir>/log/
     <prefix>_normalize_4d.sh (job <number>_norm4d, NORM_JOB; output <prefix>_normalize_4d.out); it runs `python
-    neonorm.py --normalize_4d <t1_brain> <age_months> <out_dir> --prefix <prefix>` (and --start_tpl, --end_tpl, --no_inverse).
-    Arguments as normalize_4d. Returns {'prefix', 'age_months', 't1_brain', 'start_tpl', 'end_tpl', 'script', 'log'}."""
+    neonorm.py --normalize_4d <t1_brain> <age_months> <out_dir> --prefix <prefix>` (and --start_tpl, --end_tpl, --no_inverse,
+    --no_rotation_init). Arguments as normalize_4d. Returns {'prefix', 'age_months', 't1_brain', 'start_tpl', 'end_tpl',
+    'rotation_init', 'script', 'log'}."""
     t1_brain = Path(t1_brain)
     prefix = prefix or t1_brain.name.replace('_T1w_brain_n4.nii.gz', '')
     out_dir = Path(out_dir) if out_dir else t1_brain.parent
     cmd = ['python', Path(__file__).resolve(), '--normalize_4d', t1_brain, age_months, out_dir, '--prefix', prefix] + \
           (['--start_tpl', start_tpl] if start_tpl else []) + (['--end_tpl', end_tpl] if end_tpl != MNI_NAME else []) + ([] if keep_inverse else ['--no_inverse']) + \
-          (['--xfm_root', xfm_root] if xfm_root else [])
+          (['--xfm_root', xfm_root] if xfm_root else []) + ([] if rotation_init else ['--no_rotation_init'])
     sh = _job_script(f"{prefix.replace('sub-', '')}_norm4d", f'{prefix}_normalize_4d', out_dir / 'log', [cmd], setup,
                      **NORM_JOB)
     return {'prefix': prefix, 'age_months': float(age_months), 't1_brain': str(t1_brain), 'start_tpl': start_tpl,
-            'end_tpl': end_tpl, 'script': str(sh), 'log': str(out_dir / 'log' / f'{prefix}_normalize_4d.out')}
+            'end_tpl': end_tpl, 'rotation_init': bool(rotation_init), 'script': str(sh),
+            'log': str(out_dir / 'log' / f'{prefix}_normalize_4d.out')}
 
 
 def submit_normalize_4d_array(scans, run_dir, setup='', max_running=50, use_slurm=True, local_parallel=1):
@@ -1515,11 +1520,13 @@ PIPELINE_JOB = {'cpus': 8, 'mem': '24G', 'time': '05:00:00'}  # Slurm resources 
 
 
 def pipeline_job_script(t1, age_months, out_dir, t2=None, prefix=None, brain_mask=None, redo_from=None, start_tpl=None,
-                        end_tpl=MNI_NAME, keep_inverse=True, setup='', xfm_root=None, n4_region=N4_REGION_DEFAULT):
+                        end_tpl=MNI_NAME, keep_inverse=True, setup='', xfm_root=None, n4_region=N4_REGION_DEFAULT,
+                        rotation_init=True):
     """Write, without submitting, the Slurm job script of pipeline (steps 1 and 2) of one run: <out_dir>/log/
     <prefix>_pipeline.sh (job <number>_pipe, PIPELINE_JOB; output <prefix>_pipeline.out); it runs `python neonorm.py
     --pipeline <t1> <age_months> <out_dir> --prefix <prefix>` (and --t2, --brain_mask, --redo_from, --start_tpl,
-    --end_tpl, --no_inverse). Arguments as pipeline. Returns {'prefix', 'age_months', 't1', 'out_dir', 'script', 'log'}."""
+    --end_tpl, --no_inverse, --no_rotation_init). Arguments as pipeline. Returns {'prefix', 'age_months', 't1', 'out_dir',
+    'rotation_init', 'script', 'log'}."""
     prefix = prefix or default_prefix(t1)
     out_dir = Path(out_dir)
     _way_4d(age_months, start_tpl, end_tpl, prefix)  # an error here, before the job, if start_tpl is not allowed
@@ -1528,11 +1535,11 @@ def pipeline_job_script(t1, age_months, out_dir, t2=None, prefix=None, brain_mas
           (['--t2', t2] if t2 else []) + (['--brain_mask', brain_mask] if brain_mask else []) + \
           (['--redo_from', redo_from] if redo_from else []) + (['--start_tpl', start_tpl] if start_tpl else []) + \
           (['--end_tpl', end_tpl] if end_tpl != MNI_NAME else []) + ([] if keep_inverse else ['--no_inverse']) + \
-          (['--xfm_root', xfm_root] if xfm_root else [])
+          (['--xfm_root', xfm_root] if xfm_root else []) + ([] if rotation_init else ['--no_rotation_init'])
     sh = _job_script(f"{prefix.replace('sub-', '')}_pipe", f'{prefix}_pipeline', out_dir / 'log', [cmd], setup,
                      **PIPELINE_JOB)
     return {'prefix': prefix, 'age_months': float(age_months), 't1': str(t1), 'out_dir': str(out_dir),
-            'script': str(sh), 'log': str(out_dir / 'log' / f'{prefix}_pipeline.out')}
+            'rotation_init': bool(rotation_init), 'script': str(sh), 'log': str(out_dir / 'log' / f'{prefix}_pipeline.out')}
 
 
 def submit_pipeline_array(runs, run_dir, setup='', max_running=50, use_slurm=True, local_parallel=1):
@@ -1600,7 +1607,7 @@ def main():
                    help='with --direct_normalize: template names (e.g. BCP05M MNI152NLin2009cSym; default: the '
                         'BCP template of the nearest atlas month and MNI); templates registered before are kept')
     p.add_argument('--no_rotation_init', dest='rotation_init', action='store_false',
-                   help='with --direct_normalize: the centre-of-mass start of antsRegistrationSyN.sh instead of '
+                   help='with --direct_normalize / --normalize_4d / --pipeline: the centre-of-mass start of antsRegistrationSyN.sh instead of '
                         'the default, a rotation search (antsAI) against the BCP template of the age')
     p.add_argument('--rotation_init', action='store_true', help=argparse.SUPPRESS)  # the default; older job scripts
     p.set_defaults(rotation_init=True)
@@ -1633,7 +1640,7 @@ def main():
             p.error('--pipeline needs t1 (the T1 as acquired), age_months and out_dir')
         out = _pipeline(a.t1, a.age_months, a.out_dir, t2=a.t2, prefix=a.prefix, brain_mask=a.brain_mask,
                        redo_from=a.redo_from, start_tpl=a.start_tpl, end_tpl=a.end_tpl, xfm_root=a.xfm_root,
-                       keep_inverse=not a.no_inverse, n4_region=a.n4_region)
+                       keep_inverse=not a.no_inverse, n4_region=a.n4_region, rotation_init=a.rotation_init)
         _section('done: --pipeline')
         n = out['normalize_4d']
         print(json.dumps({k: n[k] for k in ('prefix', 'age_months', 'start_tpl', 'end_tpl', 'way', 'path')} |
@@ -1643,7 +1650,7 @@ def main():
         if not (a.t1 and a.age_months is not None):
             p.error('--normalize_4d needs t1 (<prefix>_T1w_brain_n4.nii.gz) and age_months')
         out = _normalize_4d(a.t1, a.age_months, a.out_dir, prefix=a.prefix, start_tpl=a.start_tpl, end_tpl=a.end_tpl,
-                           xfm_root=a.xfm_root, keep_inverse=not a.no_inverse)
+                           xfm_root=a.xfm_root, keep_inverse=not a.no_inverse, rotation_init=a.rotation_init)
         _section('done: --normalize_4d')
         print(json.dumps({k: out[k] for k in ('prefix', 'age_months', 'start_tpl', 'end_tpl', 'way', 'path')} |
                          {'metrics': (out['to_mni'] or {}).get('metrics')}, indent=2, default=str))

@@ -12,7 +12,7 @@ Registering an infant brain directly to an adult template often fails: the infan
 ## Quick start
 
 1. Install neonorm (below).
-2. Run `docs/tutorials/1.quickstart_direct_normalize.ipynb` on your scans.
+2. Run `docs/tutorials/1.quickstart_pipeline.ipynb` on your scans.
 3. Check the results with `docs/tutorials/1.quickstart_qc.ipynb`.
 
 ## What the pipeline does
@@ -24,7 +24,7 @@ Registering an infant brain directly to an adult template often fails: the infan
 `Script/neonorm.py` works on one scan at a time:
 
 1. **Preprocessing** (`neonorm.preprocess`): a brain mask with SynthStrip (below 12 months together with the infant model) or your own mask; skull stripping; bias correction (N4) inside the brain mask with the settings of antsBrainExtraction (intensities truncated to the 0.01-0.999 quantiles, `N4BiasFieldCorrection -x <brain mask> -s 4 -c [50x50x50x50,1e-7] -b [200]`).
-2. **Normalization to MNI** (`neonorm.normalize_4d`), by age as above: registration with `antsRegistrationSyN.sh -t s -r 4 -g 0.1` (ANTs 2.6.5), starting from a rotation search against the BCP template of the nearest month. All transforms are combined into one field; the T1 is moved with it in one interpolation, and the log Jacobian determinant (geometric) is computed from the same field.
+2. **Normalization to MNI** (`neonorm.normalize_4d`), by age as above: registration with `antsRegistrationSyN.sh -t s -r 4 -g 0.1` (ANTs 2.6.5), starting from a rotation search against the BCP template of the nearest month (`rotation_init=False`: from the centres of mass, for heads that lie upright; see `1.quickstart_pipeline.ipynb`, section 1). All transforms are combined into one field; the T1 is moved with it in one interpolation, and the log Jacobian determinant (geometric) is computed from the same field.
 
 `neonorm.pipeline` runs both steps as one job, on a Slurm cluster or on a computer without Slurm (e.g. a Mac).
 
@@ -34,7 +34,7 @@ Registering an infant brain directly to an adult template often fails: the infan
 
 | `docs/tutorials/` | what |
 |---|---|
-| `1.quickstart_direct_normalize.ipynb` | run the pipeline on one scan and on a dataset |
+| `1.quickstart_pipeline.ipynb` | run the pipeline on one scan and on a dataset |
 | `1.quickstart_qc.ipynb` | check the results and decide which scans to use |
 | `2.synthstrip_vs_manual_mask.ipynb` | if you have manual brain masks: compare them with SynthStrip |
 
@@ -80,7 +80,7 @@ python Script/neonorm_eval.py --pipeline_qc out/sub-001                         
 
 - The second argument is the age at scan in **months**; it chooses the SynthStrip model, the templates and the way to MNI. From postmenstrual age in weeks: `neonorm.age_months_from_pma(pma_weeks)` (0 before 40 weeks).
 - Step 1 options: `--prefix` (the start of the output names; default: the T1 name without `_T1w.nii.gz`), `--brain_mask` (your own mask instead of SynthStrip; give the run its own prefix, e.g. `<id>_manual_mask`), `--redo_from orient|brain_mask|n4` (make that part and all after it again; default: only what is missing), `--t2` (optional: the T2 of the session, aligned to the T1 and processed with its mask).
-- Step 2 options: `--start_tpl` (the BCP template the avgsubj warp starts from, up to BCP06M; only below 7.5 months), `--end_tpl` (default MNI; another one only for the direct way), `--no_inverse` (delete the inverse warps to save space). The registration alone, to templates of your choice: `--direct_normalize --templates ...`.
+- Step 2 options: `--start_tpl` (the BCP template the avgsubj warp starts from, up to BCP06M; only below 7.5 months), `--end_tpl` (default MNI; another one only for the direct way), `--no_inverse` (delete the inverse warps to save space), `--no_rotation_init` (start from the centres of mass instead of the rotation search; also with `--pipeline`). The registration alone, to templates of your choice: `--direct_normalize --templates ...`.
 - In Python (the tutorials): `neonorm.pipeline`, `neonorm.preprocess` and `neonorm.normalize_4d` each submit one job per scan (`use_slurm=True`: a Slurm job; `False`: a job on this computer, `local_parallel` at a time). The logs are in `<out_dir>/log/`.
 
 ## Outputs
